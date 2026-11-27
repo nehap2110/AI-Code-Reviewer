@@ -1,3 +1,5 @@
+const { ChatPromptTemplate } = require("@langchain/core/prompts");
+
 const ACTIONS = {
   REVIEW: "review",
   EXPLAIN: "explain",
@@ -6,11 +8,12 @@ const ACTIONS = {
   GENERATE_TESTS: "generateTests",
 };
 
-const PROMPT_BUILDERS = {
-  [ACTIONS.REVIEW]: (code, language) => `
-You are a Senior Software Engineer conducting a thorough code review.
-
-Review the following ${language} code and return your answer in Markdown with these exact sections:
+// Har action ke liye (system message, human message) ka jodi.
+// {language} aur {code} "variables" hain, jo baad mein bhare jaate hain.
+const TEMPLATE_TEXT = {
+  [ACTIONS.REVIEW]: {
+    system: "You are a Senior Software Engineer conducting a thorough code review.",
+    human: `Review the following {language} code and return your answer in Markdown with these exact sections:
 
 # Overall Score (0-100)
 # Strengths
@@ -22,15 +25,14 @@ Review the following ${language} code and return your answer in Markdown with th
 # Final Verdict
 
 Code:
-\`\`\`${language}
-${code}
-\`\`\`
-`,
+\`\`\`{language}
+{code}
+\`\`\``,
+  },
 
-  [ACTIONS.EXPLAIN]: (code, language) => `
-You are a Senior Software Engineer mentoring a junior developer.
-
-Explain the following ${language} code in Markdown with these sections:
+  [ACTIONS.EXPLAIN]: {
+    system: "You are a Senior Software Engineer mentoring a junior developer.",
+    human: `Explain the following {language} code in Markdown with these sections:
 
 # What This Code Does
 # Step-by-Step Walkthrough
@@ -38,15 +40,14 @@ Explain the following ${language} code in Markdown with these sections:
 # Potential Gotchas
 
 Code:
-\`\`\`${language}
-${code}
-\`\`\`
-`,
+\`\`\`{language}
+{code}
+\`\`\``,
+  },
 
-  [ACTIONS.FIX_BUGS]: (code, language) => `
-You are a Senior Software Engineer specializing in debugging.
-
-Analyze the following ${language} code strictly for bugs and correctness issues. Return your answer in Markdown with these sections:
+  [ACTIONS.FIX_BUGS]: {
+    system: "You are a Senior Software Engineer specializing in debugging.",
+    human: `Analyze the following {language} code strictly for bugs and correctness issues. Return your answer in Markdown with these sections:
 
 # Bugs Found
 # Root Cause Analysis
@@ -56,15 +57,14 @@ Analyze the following ${language} code strictly for bugs and correctness issues.
 If no bugs exist, say so plainly under "Bugs Found" instead of inventing issues.
 
 Code:
-\`\`\`${language}
-${code}
-\`\`\`
-`,
+\`\`\`{language}
+{code}
+\`\`\``,
+  },
 
-  [ACTIONS.OPTIMIZE]: (code, language) => `
-You are a Senior Software Engineer specializing in performance optimization.
-
-Analyze the following ${language} code. Return your answer in Markdown with these sections:
+  [ACTIONS.OPTIMIZE]: {
+    system: "You are a Senior Software Engineer specializing in performance optimization.",
+    human: `Analyze the following {language} code. Return your answer in Markdown with these sections:
 
 # Current Time/Space Complexity
 # Bottlenecks Identified
@@ -73,38 +73,48 @@ Analyze the following ${language} code. Return your answer in Markdown with thes
 # Trade-offs
 
 Code:
-\`\`\`${language}
-${code}
-\`\`\`
-`,
+\`\`\`{language}
+{code}
+\`\`\``,
+  },
 
-  [ACTIONS.GENERATE_TESTS]: (code, language) => `
-You are a Senior Software Engineer specializing in test-driven development.
-
-Generate a comprehensive test suite for the following ${language} code. Return your answer in Markdown with these sections:
+  [ACTIONS.GENERATE_TESTS]: {
+    system: "You are a Senior Software Engineer specializing in test-driven development.",
+    human: `Generate a comprehensive test suite for the following {language} code. Return your answer in Markdown with these sections:
 
 # Test Framework Used
 # Test Cases (Happy Path)
 # Test Cases (Edge Cases)
 # Complete Test Code
 
-Use the most idiomatic framework for ${language} (Jest for JavaScript, PyTest for Python, JUnit for Java, Google Test for C++).
+Use the most idiomatic framework for {language} (Jest for JavaScript, PyTest for Python, JUnit for Java, Google Test for C++).
 
 Code:
-\`\`\`${language}
-${code}
-\`\`\`
-`,
+\`\`\`{language}
+{code}
+\`\`\``,
+  },
 };
 
-const buildPrompt = ({ code, language, action }) => {
-  const builder = PROMPT_BUILDERS[action];
+// Text ko LangChain ke ChatPromptTemplate mein badal do (ek baar, startup pe)
+const PROMPT_TEMPLATES = Object.fromEntries(
+  Object.entries(TEMPLATE_TEXT).map(([action, { system, human }]) => [
+    action,
+    ChatPromptTemplate.fromMessages([
+      ["system", system],
+      ["human", human],
+    ]),
+  ])
+);
 
-  if (!builder) {
+const getPromptTemplate = (action) => {
+  const template = PROMPT_TEMPLATES[action];
+
+  if (!template) {
     throw new Error(`Unsupported action "${action}"`);
   }
 
-  return builder(code, language || "javascript");
+  return template;
 };
 
-module.exports = { ACTIONS, buildPrompt };
+module.exports = { ACTIONS, getPromptTemplate };

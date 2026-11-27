@@ -7,6 +7,7 @@ import ActionBar, { ACTIONS } from "../components/ActionBar";
 import EditorToolbar from "../components/EditorToolbar";
 import LanguageSelector from "../components/LanguageSelector";
 import api from "../services/api";
+import { streamReview } from "../services/streamReview";
 import { useAuth } from "../context/AuthContext";
 
 const ACTION_LABELS = Object.fromEntries(ACTIONS.map((a) => [a.key, a.label]));
@@ -21,6 +22,7 @@ function Editor() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { user } = useAuth();
   const editorRef = useRef(null);
+   const abortRef = useRef(null);
 
   const historyId = searchParams.get("historyId");
   const savedId = searchParams.get("savedId");
@@ -79,27 +81,51 @@ function Editor() {
     }
   };
 
+  ///------
+   useEffect(() => () => abortRef.current?.abort(), []);
+
+    const stopStreaming = () => abortRef.current?.abort();
+
+
   const runAction = async (action) => {
     if (!code.trim()) {
       toast.error("Please write, paste, or upload some code first.");
       return;
     }
 
+    const controller = new AbortController();
+    abortRef.current = controller;
+
     setIsLoading(true);
+    setReview(""); // purana review hatao, naya tukde-tukde mein bharega
     setActiveAction(action);
     setSearchParams({});
 
     try {
-      const response = await api.post("/review", { code, language, action });
-      setReview(response.data.review);
-      toast.success(
-        `${ACTION_LABELS[action]} complete!${user ? "" : " Log in to save this to your history."}`
-      );
+      await streamReview({
+        code,
+        language,
+        action,
+        signal: controller.signal,
+        onToken: (text) => setReview((prev) => prev + text),
+        onDone: () =>
+          toast.success(
+            `${ACTION_LABELS[action]} complete!${user ? "" : " Log in to save this to your history."}`
+          ),
+      });
     } catch (err) {
-      toast.error(err.response?.data?.message || "Network error. Please try again.");
+      if (err.name === "AbortError") {
+        toast("Generation stopped.");
+      } else {
+        toast.error(err.message || "Network error. Please try again.");
+      }
     } finally {
       setIsLoading(false);
+      abortRef.current = null;
     }
+  
+
+    //---
   };
 
   return (
@@ -136,6 +162,8 @@ function Editor() {
           code={code}
           language={language}
           canSave={!!user}
+           isStreaming={isLoading && !!review}
+          onStop={stopStreaming}
         />
       </div>
     </div>

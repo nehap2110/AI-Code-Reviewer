@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import ReactMarkdown from "react-markdown";
 import toast from "react-hot-toast";
-import { FaCopy, FaDownload, FaBookmark } from "react-icons/fa";
+import { FaCopy, FaDownload, FaBookmark, FaStop } from "react-icons/fa";
 import Loader from "./Loader";
 import api from "../services/api";
 
@@ -50,9 +50,16 @@ const markdownComponents = {
     </pre>
   ),
 };
-
-function ReviewPanel({ review, isLoading, action, code, language, canSave }) {
+function ReviewPanel({ review, isLoading, isStreaming, onStop, action, code, language, canSave }) {
   const [isSaving, setIsSaving] = useState(false);
+  const scrollRef = useRef(null);
+
+  // Naye tukde aate hi panel ko neeche scroll karo (ChatGPT jaisa)
+  useEffect(() => {
+    if (isStreaming && scrollRef.current) {
+      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+    }
+  }, [review, isStreaming]);
 
   const handleCopy = async () => {
     try {
@@ -92,7 +99,18 @@ function ReviewPanel({ review, isLoading, action, code, language, canSave }) {
 
   return (
     <div className="bg-[var(--surface)] border border-[var(--border)] h-full rounded-xl flex flex-col">
-      {review && !isLoading && (
+      {isStreaming && (
+        <div className="flex justify-end border-b border-[var(--border)] px-4 py-2">
+          <button
+            onClick={onStop}
+            className="flex items-center gap-2 text-sm bg-[var(--bg)] hover:bg-[var(--border)] px-3 py-1.5 rounded-md transition"
+          >
+            <FaStop /> Stop
+          </button>
+        </div>
+      )}
+
+      {review && !isLoading && !isStreaming && (
         <div className="flex justify-end gap-2 border-b border-[var(--border)] px-4 py-2">
           {canSave && (
             <button
@@ -118,12 +136,15 @@ function ReviewPanel({ review, isLoading, action, code, language, canSave }) {
         </div>
       )}
 
-      <div className="flex-1 overflow-y-auto p-5">
+      <div ref={scrollRef} className="flex-1 overflow-y-auto p-5">
         {isLoading ? (
           <Loader />
         ) : review ? (
           <div className="animate-fade-in">
             <ReactMarkdown components={markdownComponents}>{review}</ReactMarkdown>
+            {isStreaming && (
+              <span className="inline-block w-2 h-4 bg-[var(--brand)] animate-pulse ml-1 align-middle" />
+            )}
           </div>
         ) : (
           <p className="text-[var(--text-muted)] text-sm">

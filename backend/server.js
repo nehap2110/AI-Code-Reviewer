@@ -12,11 +12,42 @@ const authRoutes = require("./routes/auth.routes.js");
 const historyRoutes = require("./routes/history.routes.js");
 const savedRoutes = require("./routes/saved.routes.js");
 
+const swaggerUi = require("swagger-ui-express");
+const swaggerJsdoc = require("swagger-jsdoc");
+
+
 validateEnv();
 connectDB();
 
 const app = express();
 app.use(helmet());
+
+const swaggerOptions = {
+  definition:{
+    openapi :"3.0.0",
+    info:{
+      title:"code reviewer API",
+      version :"1.0.0",
+      description:"API for code reviewer app"
+    },
+    servers:[
+      {
+        url :"http://localhost:5000",
+        description:"Development server"
+      }
+    ]
+  },
+  apis :[
+     "./server.js",
+    "./routes/*.js"
+  ]
+
+};
+
+const specs = swaggerJsdoc(swaggerOptions);
+app.use("/api-docs", swaggerUi.serve, swaggerUi.setup(specs));
+
+
 
 // Comma-separated list of allowed origins in production, e.g. "https://app.example.com,https://example.com"
 // Falls back to allowing any origin in development so local Vite ports just work.
@@ -26,6 +57,8 @@ const allowedOrigins = process.env.CORS_ORIGIN
 app.use(cors({ origin: allowedOrigins, credentials: true }));
 
 app.use(express.json({ limit: "2mb" }));
+
+
 
 app.use("/api/health", healthRoutes);
 app.use("/api/review", reviewRoutes);
