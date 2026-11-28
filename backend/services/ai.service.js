@@ -1,6 +1,8 @@
 const { StringOutputParser } = require("@langchain/core/output_parsers");
 const { getModel } = require("./providers");
-const { getPromptTemplate, ACTIONS } = require("./prompts");
+const { getPromptTemplate, ACTIONS, ANALYSIS_TEMPLATE, withLineNumbers } = require("./prompts");
+const { AnalysisSchema } = require("./schemas");
+const { normalizeAnalysis } = require("../utils/analysisFormatter");
 
 const outputParser = new StringOutputParser();
 
@@ -33,4 +35,32 @@ const streamReview = async ({ code, language, action, signal }) => {
   );
 };
 
-module.exports = { reviewCode, streamReview, ACTIONS };
+// Structured review: AI se seedha JSON object (score, issues, line numbers...)
+const MAX_ATTEMPTS = 2;
+
+const analyzeCode = async ({ code, language }) => {
+  const { model, name } = getModel();
+
+  // withStructuredOutput: AI ko AnalysisSchema ke shape mein jawab dene par majboor karta hai,
+  // aur jawab ko zod se check karke ready JavaScript object deta hai.
+  const structuredModel = model.withStructuredOutput(AnalysisSchema, { name: "code_review" });
+  const chain = ANALYSIS_TEMPLATE.pipe(structuredModel);
+
+  let lastError;
+  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+    try {
+      const raw = await chain.invoke({
+        language: language || "javascript",
+        numberedCode: withLineNumbers(code),
+      });
+      return normalizeAnalysis(raw, code);
+    } catch (error) {
+      // AI kabhi-kabhi galat shape ka JSON deta hai, ek baar dobara koshish karte hain
+      lastError = error;
+    }
+  }
+
+  throw new Error(`${name} structured output failed: ${lastError.message}`);
+};
+
+module.exports = { reviewCode, streamReview, analyzeCode, ACTIONS };

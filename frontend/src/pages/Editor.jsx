@@ -15,6 +15,7 @@ const ACTION_LABELS = Object.fromEntries(ACTIONS.map((a) => [a.key, a.label]));
 function Editor() {
   const [code, setCode] = useState("");
   const [review, setReview] = useState("");
+  const [analysis, setAnalysis] = useState(null); // structured (JSON) review
   const [language, setLanguage] = useState("javascript");
   const [fileName, setFileName] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -22,7 +23,8 @@ function Editor() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { user } = useAuth();
   const editorRef = useRef(null);
-   const abortRef = useRef(null);
+  const abortRef = useRef(null);
+  const decorationsRef = useRef(null);
 
   const historyId = searchParams.get("historyId");
   const savedId = searchParams.get("savedId");
@@ -36,6 +38,7 @@ function Editor() {
           setCode(item.code);
           setLanguage(item.language);
           setReview(item.result);
+          setAnalysis(null);
           setActiveAction(item.action);
           setFileName(null);
         })
@@ -48,6 +51,7 @@ function Editor() {
           setCode(item.code);
           setLanguage(item.language);
           setReview(item.result);
+          setAnalysis(null);
           setActiveAction(item.action);
           setFileName(null);
         })
@@ -58,6 +62,7 @@ function Editor() {
   const clearEditor = () => {
     setCode("");
     setReview("");
+    setAnalysis(null);
     setActiveAction(null);
     setFileName(null);
     setSearchParams({});
@@ -68,6 +73,7 @@ function Editor() {
     setLanguage(newLanguage);
     setFileName(newFileName);
     setReview("");
+    setAnalysis(null);
     setActiveAction(null);
     setSearchParams({});
   };
@@ -81,15 +87,71 @@ function Editor() {
     }
   };
 
-  ///------
-   useEffect(() => () => abortRef.current?.abort(), []);
+  // Component band ho (page badla) to chalti hui streaming bhi rok do
+  useEffect(() => () => abortRef.current?.abort(), []);
 
-    const stopStreaming = () => abortRef.current?.abort();
+  const stopStreaming = () => abortRef.current?.abort();
 
+  // Editor mein buggy lines par rang chadhao (analysis badalte hi chalta hai)
+  useEffect(() => {
+    const editor = editorRef.current;
+    if (!editor) return;
+
+    decorationsRef.current?.clear();
+    if (!analysis) return;
+
+    const decorations = analysis.issues
+      .filter((issue) => issue.line)
+      .map((issue) => ({
+        range: { startLineNumber: issue.line, startColumn: 1, endLineNumber: issue.line, endColumn: 1 },
+        options: {
+          isWholeLine: true,
+          className: `issue-line issue-line-${issue.severity}`,
+          hoverMessage: { value: `**${issue.title}**\n\n${issue.description}` },
+        },
+      }));
+
+    decorationsRef.current = editor.createDecorationsCollection(decorations);
+  }, [analysis]);
+
+  // Issue card par "Line N" click karne par editor wahan scroll ho jaaye
+  const goToLine = (line) => {
+    const editor = editorRef.current;
+    if (!editor) return;
+    editor.revealLineInCenter(line);
+    editor.setPosition({ lineNumber: line, column: 1 });
+    editor.focus();
+  };
+
+  // Structured review (JSON): poora jawab ek saath aata hai
+  const runAnalysis = async () => {
+    setIsLoading(true);
+    setReview("");
+    setAnalysis(null);
+    setActiveAction("review");
+    setSearchParams({});
+
+    try {
+      const { data } = await api.post("/review/analyze", { code, language });
+      setAnalysis(data.analysis);
+      setReview(data.markdown); // Copy / Save / Download isi Markdown se chalte hain
+      toast.success(`Review complete!${user ? "" : " Log in to save this to your history."}`);
+    } catch (err) {
+      toast.error(err.response?.data?.message || "Network error. Please try again.");
+    } finally {
+      setIsLoading(false);
+    }
+  };
 
   const runAction = async (action) => {
     if (!code.trim()) {
       toast.error("Please write, paste, or upload some code first.");
+      return;
+    }
+
+    // Review button -> structured JSON, baaki sab -> live streaming
+    if (action === "review") {
+      await runAnalysis();
       return;
     }
 
@@ -98,6 +160,7 @@ function Editor() {
 
     setIsLoading(true);
     setReview(""); // purana review hatao, naya tukde-tukde mein bharega
+    setAnalysis(null);
     setActiveAction(action);
     setSearchParams({});
 
@@ -123,9 +186,6 @@ function Editor() {
       setIsLoading(false);
       abortRef.current = null;
     }
-  
-
-    //---
   };
 
   return (
@@ -157,13 +217,15 @@ function Editor() {
       <div className="h-[75vh] lg:h-[calc(65vh+7.5rem)]">
         <ReviewPanel
           review={review}
-          isLoading={isLoading}
+          analysis={analysis}
+          onIssueClick={goToLine}
+          isLoading={isLoading && !review}
+          isStreaming={isLoading && !!review}
+          onStop={stopStreaming}
           action={activeAction}
           code={code}
           language={language}
           canSave={!!user}
-           isStreaming={isLoading && !!review}
-          onStop={stopStreaming}
         />
       </div>
     </div>

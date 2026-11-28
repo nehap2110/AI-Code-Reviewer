@@ -3,6 +3,7 @@ import ReactMarkdown from "react-markdown";
 import toast from "react-hot-toast";
 import { FaCopy, FaDownload, FaBookmark, FaStop } from "react-icons/fa";
 import Loader from "./Loader";
+import AnalysisView from "./AnalysisView";
 import api from "../services/api";
 
 // Maps review section headings to a category color, turning the AI's plain
@@ -50,7 +51,18 @@ const markdownComponents = {
     </pre>
   ),
 };
-function ReviewPanel({ review, isLoading, isStreaming, onStop, action, code, language, canSave }) {
+function ReviewPanel({ 
+   review,
+  analysis,
+  onIssueClick,
+  isLoading,
+  isStreaming,
+  onStop,
+  action,
+  code,
+  language,
+  canSave
+}) {
   const [isSaving, setIsSaving] = useState(false);
   const scrollRef = useRef(null);
 
@@ -141,10 +153,20 @@ function ReviewPanel({ review, isLoading, isStreaming, onStop, action, code, lan
           <Loader />
         ) : review ? (
           <div className="animate-fade-in">
-            <ReactMarkdown components={markdownComponents}>{review}</ReactMarkdown>
-            {isStreaming && (
-              <span className="inline-block w-2 h-4 bg-[var(--brand)] animate-pulse ml-1 align-middle" />
+
+
+            {analysis ? (
+              <AnalysisView analysis={analysis} onIssueClick={onIssueClick} />
+            ) : (
+              <>
+                <ReactMarkdown components={markdownComponents}>{review}</ReactMarkdown>
+                {isStreaming && (
+                  <span className="inline-block w-2 h-4 bg-[var(--brand)] animate-pulse ml-1 align-middle" />
+                )}
+              </>
             )}
+
+
           </div>
         ) : (
           <p className="text-[var(--text-muted)] text-sm">

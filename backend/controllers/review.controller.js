@@ -1,4 +1,5 @@
-const { reviewCode, streamReview, ACTIONS } = require("../services/ai.service.js");
+const { reviewCode, streamReview, analyzeCode, ACTIONS } = require("../services/ai.service.js");
+const { analysisToMarkdown } = require("../utils/analysisFormatter");
 const History = require("../models/History");
 const { asyncHandler } = require("../utils/errorHandler");
 const { HISTORY_PREVIEW_LENGTH } = require("../constants");
@@ -132,4 +133,39 @@ const reviewStream = asyncHandler(async (req, res) => {
   }
 });
 
-module.exports = { review, reviewStream };
+
+
+/**
+ * Structured code review (JSON): score, issues with line numbers, improved code
+ * POST /api/review/analyze
+ */
+const analyze = asyncHandler(async (req, res) => {
+  const { code, language } = req.body;
+  const selectedLanguage = language || "javascript";
+
+  const analysis = await analyzeCode({ code, language: selectedLanguage });
+
+  // History / Saved / Copy / Download ke liye Markdown version bhi banao
+  const markdown = analysisToMarkdown(analysis, selectedLanguage);
+
+  if (req.user) {
+    await History.create({
+      user: req.user._id,
+      code,
+      preview: buildPreview(code),
+      language: selectedLanguage,
+      action: ACTIONS.REVIEW,
+      result: markdown,
+    });
+  }
+
+  res.json({
+    success: true,
+    analysis,
+    markdown,
+    action: ACTIONS.REVIEW,
+    saved: !!req.user,
+  });
+});
+
+module.exports = { review, reviewStream ,analyze};

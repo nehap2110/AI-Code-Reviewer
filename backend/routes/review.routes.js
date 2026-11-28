@@ -1,5 +1,5 @@
 const express = require("express");
-const { review ,reviewStream} = require("../controllers/review.controller.js");
+const { review ,reviewStream,analyze} = require("../controllers/review.controller.js");
 const { optionalAuth } = require("../middleware/auth.middleware");
 const { reviewLimiter } = require("../middleware/rateLimiter");
 const { validateReview } = require("../middleware/validation");
@@ -20,6 +20,8 @@ const router = express.Router();
 
 
 router.post("/", reviewLimiter, optionalAuth, validateReview, review);
+router.post("/analyze", reviewLimiter, optionalAuth, validateReview, analyze);
 router.post("/stream", reviewLimiter, optionalAuth, validateReview, reviewStream);
 
 module.exports = router;
+

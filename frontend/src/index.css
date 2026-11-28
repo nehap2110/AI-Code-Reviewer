@@ -111,3 +111,17 @@ code, pre, .font-mono {
     transition-duration: 0.001ms !important;
   }
 }
+
+
+.issue-line-high {
+  background: rgba(229, 72, 77, 0.18);
+  box-shadow: inset 3px 0 0 #e5484d;
+}
+.issue-line-medium {
+  background: rgba(245, 165, 36, 0.18);
+  box-shadow: inset 3px 0 0 #f5a524;
+}
+.issue-line-low {
+  background: rgba(59, 130, 246, 0.18);
+  box-shadow: inset 3px 0 0 #3b82f6;
+}
