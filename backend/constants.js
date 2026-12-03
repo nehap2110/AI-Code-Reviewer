@@ -19,6 +19,8 @@ const RATE_LIMIT = {
   AUTH_MAX_REQUESTS: 20,
   REVIEW_WINDOW_MS: 15 * 60 * 1000, // 15 minutes
   REVIEW_MAX_REQUESTS: 40,
+  CHAT_WINDOW_MS: 15 * 60 * 1000, // 15 minutes
+  CHAT_MAX_REQUESTS: 60,
 };
 
 // Supported languages <-> file extensions, shared by validation and file-upload detection
@@ -36,6 +38,11 @@ const LANGUAGE_EXTENSIONS = {
 
 const SUPPORTED_LANGUAGES = Object.keys(LANGUAGE_EXTENSIONS);
 
+// Chat ki limits (bahut lambi baatcheet AI ka quota khaa jaati hai)
+const CHAT_MAX_MESSAGES = 20; // ek request mein itne messages tak (10 sawal-jawab)
+const CHAT_MAX_MESSAGE_LENGTH = 4000; // characters per message
+const CHAT_MAX_REVIEW_LENGTH = 30000; // characters
+
 const MAX_UPLOAD_FILE_SIZE = 300 * 1024; // 300kb
 
 module.exports = {
@@ -49,4 +56,7 @@ module.exports = {
   LANGUAGE_EXTENSIONS,
   SUPPORTED_LANGUAGES,
   MAX_UPLOAD_FILE_SIZE,
+   CHAT_MAX_MESSAGES,
+  CHAT_MAX_MESSAGE_LENGTH,
+  CHAT_MAX_REVIEW_LENGTH,
 };

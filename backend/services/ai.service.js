@@ -1,6 +1,13 @@
 const { StringOutputParser } = require("@langchain/core/output_parsers");
+const { HumanMessage, AIMessage } = require("@langchain/core/messages");
 const { getModel } = require("./providers");
-const { getPromptTemplate, ACTIONS, ANALYSIS_TEMPLATE, withLineNumbers } = require("./prompts");
+const {
+  getPromptTemplate,
+  ACTIONS,
+  ANALYSIS_TEMPLATE,
+  withLineNumbers,
+  CHAT_TEMPLATE,
+} = require("./prompts");
 const { AnalysisSchema } = require("./schemas");
 const { normalizeAnalysis } = require("../utils/analysisFormatter");
 
@@ -13,7 +20,7 @@ const buildChain = (action) => {
   return { chain, name };
 };
 
-// Poora jawab ek saath (purana tareeka, abhi bhi kaam karta hai)
+// old technique still in use
 const reviewCode = async ({ code, language, action }) => {
   const { chain, name } = buildChain(action);
 
@@ -24,8 +31,8 @@ const reviewCode = async ({ code, language, action }) => {
   }
 };
 
-// Jawab tukdon (chunks) mein: ek "async iterable" return karta hai
-// `signal` se bahar se streaming rok sakte hain (Stop button ke liye)
+// model provide answer in chunks
+// can stop review 
 const streamReview = async ({ code, language, action, signal }) => {
   const { chain } = buildChain(action);
 
@@ -41,8 +48,8 @@ const MAX_ATTEMPTS = 2;
 const analyzeCode = async ({ code, language }) => {
   const { model, name } = getModel();
 
-  // withStructuredOutput: AI ko AnalysisSchema ke shape mein jawab dene par majboor karta hai,
-  // aur jawab ko zod se check karke ready JavaScript object deta hai.
+  // withStructuredOutput : ai provide answer in proper schema check using zod
+  
   const structuredModel = model.withStructuredOutput(AnalysisSchema, { name: "code_review" });
   const chain = ANALYSIS_TEMPLATE.pipe(structuredModel);
 
@@ -55,7 +62,7 @@ const analyzeCode = async ({ code, language }) => {
       });
       return normalizeAnalysis(raw, code);
     } catch (error) {
-      // AI kabhi-kabhi galat shape ka JSON deta hai, ek baar dobara koshish karte hain
+      // try again if ai give wrong structure answer
       lastError = error;
     }
   }
@@ -63,4 +70,28 @@ const analyzeCode = async ({ code, language }) => {
   throw new Error(`${name} structured output failed: ${lastError.message}`);
 };
 
-module.exports = { reviewCode, streamReview, analyzeCode, ACTIONS };
+// change the role and content into object
+const toLangChainMessages = (messages) =>
+  messages.map((m) => (m.role === "user" ? new HumanMessage(m.content) : new AIMessage(m.content)));
+
+// Multi-turn chat (streaming)
+const streamChat = async ({ code, language, review, messages, signal }) => {
+  const { model } = getModel();
+  const chain = CHAT_TEMPLATE.pipe(model).pipe(outputParser);
+
+  const history = messages.slice(0, -1);
+  const question = messages[messages.length - 1].content;
+
+  return chain.stream(
+    {
+      language: language || "javascript",
+      code,
+      review: review || "(No review has been run yet.)",
+      history: toLangChainMessages(history),
+      question,
+    },
+    { signal }
+  );
+};
+
+module.exports = { reviewCode, streamReview, analyzeCode, streamChat, ACTIONS };

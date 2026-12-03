@@ -11,6 +11,7 @@ const reviewRoutes = require("./routes/review.routes.js");
 const authRoutes = require("./routes/auth.routes.js");
 const historyRoutes = require("./routes/history.routes.js");
 const savedRoutes = require("./routes/saved.routes.js");
+const chatRoutes = require("./routes/chat.routes.js");
 
 const swaggerUi = require("swagger-ui-express");
 const swaggerJsdoc = require("swagger-jsdoc");
@@ -62,6 +63,7 @@ app.use(express.json({ limit: "2mb" }));
 
 app.use("/api/health", healthRoutes);
 app.use("/api/review", reviewRoutes);
+app.use("/api/chat", chatRoutes);
 app.use("/api/auth", authRoutes);
 app.use("/api/history", historyRoutes);
 app.use("/api/saved", savedRoutes);

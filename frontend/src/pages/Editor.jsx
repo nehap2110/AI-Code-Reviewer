@@ -3,11 +3,13 @@ import { useSearchParams } from "react-router-dom";
 import toast from "react-hot-toast";
 import CodeEditor from "../components/CodeEditor";
 import ReviewPanel from "../components/ReviewPanel";
+import ChatPanel from "../components/ChatPanel";
 import ActionBar, { ACTIONS } from "../components/ActionBar";
 import EditorToolbar from "../components/EditorToolbar";
 import LanguageSelector from "../components/LanguageSelector";
 import api from "../services/api";
 import { streamReview } from "../services/streamReview";
+import useChat from "../hooks/useChat";
 import { useAuth } from "../context/AuthContext";
 
 const ACTION_LABELS = Object.fromEntries(ACTIONS.map((a) => [a.key, a.label]));
@@ -25,6 +27,11 @@ function Editor() {
   const editorRef = useRef(null);
   const abortRef = useRef(null);
   const decorationsRef = useRef(null);
+  const [rightTab, setRightTab] = useState("review"); // "review" ya "chat"
+
+  // Chat ka saara logic hook mein hai. Code + review isse AI ko context ke roop mein jaate hain.
+  const chat = useChat({ code, language, review });
+  const resetChat = chat.reset;
 
   const historyId = searchParams.get("historyId");
   const savedId = searchParams.get("savedId");
@@ -39,6 +46,7 @@ function Editor() {
           setLanguage(item.language);
           setReview(item.result);
           setAnalysis(null);
+          resetChat();
           setActiveAction(item.action);
           setFileName(null);
         })
@@ -52,17 +60,19 @@ function Editor() {
           setLanguage(item.language);
           setReview(item.result);
           setAnalysis(null);
+          resetChat();
           setActiveAction(item.action);
           setFileName(null);
         })
         .catch(() => toast.error("Could not load that saved review"));
     }
-  }, [historyId, savedId]);
+  }, [historyId, savedId, resetChat]);
 
   const clearEditor = () => {
     setCode("");
     setReview("");
     setAnalysis(null);
+    resetChat();
     setActiveAction(null);
     setFileName(null);
     setSearchParams({});
@@ -74,6 +84,7 @@ function Editor() {
     setFileName(newFileName);
     setReview("");
     setAnalysis(null);
+    resetChat();
     setActiveAction(null);
     setSearchParams({});
   };
@@ -125,6 +136,8 @@ function Editor() {
 
   // Structured review (JSON): poora jawab ek saath aata hai
   const runAnalysis = async () => {
+    resetChat(); // naya review = naya context, purani chat hata do
+    setRightTab("review");
     setIsLoading(true);
     setReview("");
     setAnalysis(null);
@@ -158,6 +171,8 @@ function Editor() {
     const controller = new AbortController();
     abortRef.current = controller;
 
+    resetChat(); // naya review = naya context, purani chat hata do
+    setRightTab("review");
     setIsLoading(true);
     setReview(""); // purana review hatao, naya tukde-tukde mein bharega
     setAnalysis(null);
@@ -214,19 +229,52 @@ function Editor() {
         <ActionBar onAction={runAction} onClear={clearEditor} isLoading={isLoading} activeAction={activeAction} />
       </div>
 
-      <div className="h-[75vh] lg:h-[calc(65vh+7.5rem)]">
-        <ReviewPanel
-          review={review}
-          analysis={analysis}
-          onIssueClick={goToLine}
-          isLoading={isLoading && !review}
-          isStreaming={isLoading && !!review}
-          onStop={stopStreaming}
-          action={activeAction}
-          code={code}
-          language={language}
-          canSave={!!user}
-        />
+      <div className="h-[75vh] lg:h-[calc(65vh+7.5rem)] flex flex-col gap-3">
+        {/* Tabs: Review | Chat */}
+        <div className="flex gap-2">
+          {[
+            ["review", "Review"],
+            ["chat", chat.messages.length > 0 ? `Chat (${chat.messages.length})` : "Chat"],
+          ].map(([key, label]) => (
+            <button
+              key={key}
+              onClick={() => setRightTab(key)}
+              className={`px-4 py-1.5 rounded-lg text-sm font-medium border transition-colors ${
+                rightTab === key
+                  ? "bg-[var(--brand)] text-white border-transparent"
+                  : "bg-[var(--surface)] border-[var(--border)] hover:bg-[var(--bg)]"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex-1 min-h-0">
+          {rightTab === "review" ? (
+            <ReviewPanel
+              review={review}
+              analysis={analysis}
+              onIssueClick={goToLine}
+              isLoading={isLoading && !review}
+              isStreaming={isLoading && !!review}
+              onStop={stopStreaming}
+              action={activeAction}
+              code={code}
+              language={language}
+              canSave={!!user}
+            />
+          ) : (
+            <ChatPanel
+              messages={chat.messages}
+              isStreaming={chat.isStreaming}
+              onSend={chat.send}
+              onStop={chat.stop}
+              onClear={chat.reset}
+              disabled={!code.trim()}
+            />
+          )}
+        </div>
       </div>
     </div>
   );

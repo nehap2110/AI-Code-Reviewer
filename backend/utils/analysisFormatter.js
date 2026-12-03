@@ -1,7 +1,28 @@
 const SEVERITY_ORDER = { high: 0, medium: 1, low: 2 };
 
+// AI jo bhi shabd likhe, use hamari 4 categories mein se ek mein badalte hain
+const CATEGORY_KEYWORDS = [
+  ["security", /secur|privacy|private|leak|expos|inject|auth|vulnerab|secret|token|password|xss|csrf|sensitive|encrypt/],
+  ["performance", /perform|speed|slow|efficien|memory|latency|scal|optimi|complexity|cache|bottleneck/],
+  ["bug", /bug|error|crash|logic|correct|fault|defect|exception|null|undefined|race|broken|fail/],
+];
+
+const normalizeCategory = (value) => {
+  const text = String(value || "").toLowerCase();
+  if (["bug", "security", "performance", "style"].includes(text)) return text;
+  const match = CATEGORY_KEYWORDS.find(([, pattern]) => pattern.test(text));
+  return match ? match[0] : "style"; // samajh na aaye to sabse halki category
+};
+
+const normalizeSeverity = (value) => {
+  const text = String(value || "").toLowerCase();
+  if (/high|critical|severe|blocker|major|urgent/.test(text)) return "high";
+  if (/medium|moderate|warning|normal/.test(text)) return "medium";
+  return "low";
+};
+
 /**
- * AI ka JSON jawab saaf-suthra karta hai (AI kabhi-kabhi ajeeb values de deta hai).
+ * its modify and clean ai response
  */
 const normalizeAnalysis = (raw, code) => {
   const totalLines = code.split("\n").length;
@@ -18,6 +39,8 @@ const normalizeAnalysis = (raw, code) => {
       const line = Number.isFinite(issue.line) ? Math.round(issue.line) : null;
       return {
         ...issue,
+        category: normalizeCategory(issue.category),
+        severity: normalizeSeverity(issue.severity),
         // Galat line number (file se bahar) ko null kar do, warna editor mein highlight toot'ega
         line: line !== null && line >= 1 && line <= totalLines ? line : null,
       };

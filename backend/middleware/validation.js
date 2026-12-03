@@ -5,6 +5,9 @@ const {
   MAX_CODE_SIZE,
   MIN_CODE_SIZE,
   SUPPORTED_LANGUAGES,
+  CHAT_MAX_MESSAGES,
+  CHAT_MAX_MESSAGE_LENGTH,
+  CHAT_MAX_REVIEW_LENGTH,
 } = require("../constants");
 
 const { ACTIONS } = require("../services/prompts");
@@ -75,9 +78,49 @@ const validateReview = [
   validate,
 ];
 
+
+/**
+ * Chat validation rules
+ */
+const validateChat = [
+  body("code")
+    .isString()
+    .withMessage("Code is required")
+    .trim()
+    .isLength({ min: MIN_CODE_SIZE, max: MAX_CODE_SIZE })
+    .withMessage(`Code must be between ${MIN_CODE_SIZE} and ${MAX_CODE_SIZE} characters`),
+  body("language").optional().isIn(SUPPORTED_LANGUAGES).withMessage("Invalid programming language"),
+  body("review")
+    .optional()
+    .isString()
+    .isLength({ max: CHAT_MAX_REVIEW_LENGTH })
+    .withMessage(`Review must be at most ${CHAT_MAX_REVIEW_LENGTH} characters`),
+  body("messages")
+    .isArray({ min: 1, max: CHAT_MAX_MESSAGES })
+    .withMessage(`messages must be a list of 1 to ${CHAT_MAX_MESSAGES} items`),
+  body("messages.*.role").isIn(["user", "assistant"]).withMessage("Role must be user or assistant"),
+  body("messages.*.content")
+    .isString()
+    .withMessage("Message content must be text")
+    .trim()
+    .notEmpty()
+    .withMessage("Message cannot be empty")
+    .isLength({ max: CHAT_MAX_MESSAGE_LENGTH })
+    .withMessage(`Each message must be at most ${CHAT_MAX_MESSAGE_LENGTH} characters`),
+  // Aakhri message user ka sawal hona chahiye
+  body("messages").custom((messages) => {
+    if (Array.isArray(messages) && messages.length && messages[messages.length - 1]?.role !== "user") {
+      throw new Error("The last message must be from the user");
+    }
+    return true;
+  }),
+  validate,
+];
+
 module.exports = {
   validateRegister,
   validateLogin,
   validateReview,
   validate,
+  validateChat,
 };
